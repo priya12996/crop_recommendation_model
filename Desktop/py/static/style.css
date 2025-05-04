@@ -1,0 +1,539 @@
+:root {
+    --primary: #1a5f7a;
+    --secondary: #86c3d7;
+    --accent: #ff6b6b;
+    --background: #f8f9fa;
+    --success: #2ecc71;
+    --warning: #f1c40f;
+    --text: #2c3e50;
+}
+
+body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    margin: 0;
+    padding: 0;
+    background: linear-gradient(135deg, var(--background) 0%, #e8f4f8 100%);
+    color: var(--text);
+}
+
+header {
+    background: linear-gradient(45deg, var(--primary), var(--secondary));
+    color: white;
+    text-align: center;
+    padding: 2rem;
+    font-size: 1.5rem;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+    position: relative;
+}
+
+header h1 {
+    display: inline-block;
+    vertical-align: middle;
+    font-size: 1.8rem;
+    background: linear-gradient(to right, #ffffff, #e0f7fa);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.1);
+    font-weight: 600;
+    letter-spacing: 1px;
+}
+
+.title-logo {
+    width: 60px;
+    height: 60px;
+    margin-right: 15px;
+    border-radius: 50%;
+    vertical-align: middle;
+    display: inline-block;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+}
+
+.header-logo {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    width: 80px;
+    height: auto;
+    border-radius: 8px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+    transition: transform 0.3s ease;
+}
+
+.header-logo:hover {
+    transform: scale(1.1);
+}
+
+.header-title {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 15px;
+}
+
+.title-logo.square {
+    width: 60px;
+    height: 60px;
+    object-fit: cover;
+    border-radius: 4px;
+    margin-right: 15px;
+    border: 2px solid white;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    display: inline-block;
+    vertical-align: middle;
+}
+
+main {
+  padding: 2rem;
+  max-width: 900px;
+  margin: auto;
+}
+.modal {
+  display:none;
+  position: fixed;
+  z-index: 999;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  background-color: rgba(0,0,0,0.4);
+}
+.modal-content {
+    background: white;
+    margin: 8% auto;
+    padding: 2rem;
+    border-radius: 15px;
+    width: 50%;
+    max-width: 500px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+    border-top: 4px solid var(--primary);
+    transform: scale(0.9);
+    opacity: 0;
+    animation: modalOpen 0.3s forwards;
+}
+.close-btn {
+  color:#aaa;
+  float: right;
+  font-size: 28px;
+  cursor: pointer;
+font-weight:bold;
+}
+
+.close-btn:hover,
+.close-btn:focus {
+    color: black;
+    text-decoration: none;
+    cursor: pointer;
+}
+section {
+    margin-bottom: 2rem;
+    padding: 1.5rem;
+    background: rgba(255, 255, 255, 0.98);
+    border: none;
+    border-radius: 15px;
+    box-shadow: 0 5px 20px rgba(0, 0, 0, 0.05);
+    transition: all 0.3s ease;
+    border-top: 4px solid var(--primary);
+    position: relative;
+    overflow: hidden;
+}
+
+section::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 4px;
+    background: linear-gradient(90deg, #2e8b57, #3cb371);
+    transform: scaleX(0);
+    transition: transform 0.3s ease;
+}
+
+section:hover::before {
+    transform: scaleX(1);
+}
+
+section:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 8px 25px rgba(26, 95, 122, 0.15);
+}
+
+h2 {
+    color: var(--primary);
+    border-bottom: 2px solid var(--secondary);
+    padding-bottom: 10px;
+    margin-bottom: 20px;
+    font-size: 1.8rem;
+}
+
+h3 {
+    color: var(--text);
+    font-size: 1.3rem;
+    margin-top: 1.5rem;
+}
+
+form {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+}
+
+select, input, textarea, button {
+    padding: 0.8rem;
+    border: 2px solid #e0e0e0;
+    border-radius: 10px;
+    font-size: 1rem;
+    transition: all 0.3s ease;
+    background: white;
+    color: var(--text);
+}
+
+select:focus, input:focus, textarea:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(26, 95, 122, 0.1);
+    outline: none;
+}
+
+button {
+    background: linear-gradient(45deg, var(--primary), var(--secondary));
+    color: white;
+    padding: 0.8rem 1.5rem;
+    border: none;
+    border-radius: 25px;
+    font-size: 1rem;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.1);
+}
+
+button:hover {
+    background: linear-gradient(45deg, var(--primary), #5899ac);
+    transform: translateY(-2px);
+    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+}
+
+button:active {
+    transform: translateY(0);
+}
+
+ul {
+  list-style: none;
+  padding: 0;
+}
+
+li {
+    padding: 1rem;
+    border: 1px solid #e0e0e0;
+    border-radius: 10px;
+    margin: 0.7rem 0;
+    background: linear-gradient(to right, #fff, #f8f9fa);
+    transition: all 0.3s ease;
+}
+
+li:hover {
+    border-color: var(--secondary);
+    transform: translateX(5px);
+}
+
+footer {
+    background: linear-gradient(45deg, var(--primary), var(--secondary));
+    color: white;
+    text-align: center;
+    padding: 1.5rem 0;
+    margin-top: 2rem;
+}
+
+@media (max-width: 768px) {
+    .modal-content {
+        width: 90%;
+        margin: 20% auto;
+    }
+    
+    button {
+        width: 100%;
+        margin: 0.5rem 0;
+    }
+    
+    form {
+        flex-direction: column;
+        gap: 1rem;
+    }
+    
+    select, input {
+        width: 100%;
+    }
+}
+#value-addition {
+  margin-top: 20px;
+  padding: 15px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  background-color: #f9f9f9;
+}
+
+#value-addition h2 {
+  color: #333;
+}
+
+#value-addition-form {
+  margin-bottom: 10px;
+}
+
+#value-addition-result {
+  font-size: 16px;
+  color: #555;
+}
+#disease-detection select {
+    width: calc(100% - 2rem);
+    margin: 1rem 0;
+    border-radius: 10px;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
+}
+
+#disease-detection textarea {
+    width: calc(100% - 2rem);
+    margin: 1rem 0;
+    border-radius: 10px;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
+}
+
+#value-addition-result,
+#disease-detection-result {
+    padding: 1rem;
+    border-radius: 10px;
+    background: #f8f9fa;
+    border-left: 4px solid #2e8b57;
+    margin-top: 1rem;
+}
+
+#weather-result, #crop-recommendation, #disease-detection-result {
+    background: linear-gradient(to right, #fff, #f8f9fa);
+    padding: 1.2rem;
+    border-radius: 12px;
+    border-left: 4px solid var(--primary);
+    margin-top: 1rem;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+}
+
+@keyframes modalOpen {
+    to {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+/* Loading State Styles */
+.loading {
+    position: relative;
+    min-height: 100px;
+    pointer-events: none;
+    opacity: 0.7;
+}
+
+.spinner {
+    width: 40px;
+    height: 40px;
+    border: 4px solid var(--background);
+    border-top: 4px solid var(--primary);
+    border-radius: 50%;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    margin: -20px 0 0 -20px;
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+/* Offline Mode Styles */
+.offline section {
+    opacity: 0.8;
+}
+
+.offline .requires-connection {
+    position: relative;
+}
+
+.offline .requires-connection::after {
+    content: "Offline - This feature requires internet connection";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0,0,0,0.7);
+    color: white;
+    border-radius: 15px;
+}
+
+/* Google Translate Styles */
+#google_element {
+    position: fixed;
+    top: 10px;
+    right: 10px;
+    z-index: 1000;
+}
+
+.goog-te-gadget {
+    font-family: Arial, sans-serif;
+}
+
+.goog-te-gadget-simple {
+    background-color: white !important;
+    border: none !important;
+    padding: 8px 15px !important;
+    border-radius: 20px !important;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1) !important;
+}
+
+/* Restore Google icon and hide extra elements */
+.goog-te-gadget-icon {
+    display: inline-block !important;
+    margin-right: 8px !important;
+}
+
+.goog-te-menu-value span {
+    display: none !important;
+}
+
+.goog-te-menu-value:after {
+    content: "Select Language";
+    color: var(--primary);
+    font-size: 14px;
+}
+
+/* Additional styles for specific sections */
+#tips p {
+    padding: 0.8rem;
+    background: linear-gradient(to right, #fff, #f8f9fa);
+    border-radius: 8px;
+    margin: 0.5rem 0;
+    border-left: 3px solid var(--primary);
+    transition: all 0.3s ease;
+}
+
+#tips p:hover {
+    transform: translateX(5px);
+    background: linear-gradient(to right, #fff, #e8f4f8);
+}
+
+/* Authentication Styles */
+.auth-container {
+    position: absolute;
+    top: 1rem;
+    left: 1rem;  /* Changed from right to left */
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.auth-btn {
+    background: linear-gradient(45deg, #2193b0, #6dd5ed);
+    color: white;
+    padding: 0.5rem 1.2rem;
+    border-radius: 20px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    box-shadow: 0 2px 10px rgba(33, 147, 176, 0.2);
+}
+
+.auth-btn:hover {
+    transform: translateY(-2px);
+    background: linear-gradient(45deg, #2193b0, #45b1e8);
+    box-shadow: 0 4px 15px rgba(33, 147, 176, 0.3);
+}
+
+.auth-modal {
+    max-width: 400px;
+    width: 90%;
+}
+
+.auth-modal form {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.auth-modal input {
+    padding: 0.8rem;
+    border: 1px solid var(--secondary);
+    border-radius: 8px;
+}
+
+#userProfile {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    color: white;
+}
+
+#logoutBtn {
+    background: var(--accent);
+    border: none;
+    padding: 0.4rem 0.8rem;
+    border-radius: 15px;
+    color: white;
+    cursor: pointer;
+}
+
+/* Profile logo adjustment to not overlap with translate */
+.profile-logo {
+    right: 150px; /* Move profile logo to make room for translate widget */
+}
+
+/* Top Right Controls */
+.top-right-controls {
+    position: fixed;
+    top: 10px;
+    right: 10px;
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    z-index: 1000;
+}
+
+.translate-widget {
+    background: white;
+    padding: 5px 10px;
+    border-radius: 20px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+.goog-te-gadget {
+    font-family: inherit !important;
+}
+
+.goog-te-gadget-simple {
+    border: none !important;
+    background-color: transparent !important;
+    padding: 0 !important;
+}
+
+.goog-te-menu-value {
+    color: var(--primary) !important;
+    text-decoration: none !important;
+}
+
+.profile-modal {
+    max-width: 400px;
+}
+
+.profile-info {
+    background: var(--background);
+    padding: 1.5rem;
+    border-radius: 10px;
+    margin-top: 1rem;
+}
+
+.profile-info p {
+    margin: 0.8rem 0;
+    font-size: 1.1rem;
+    color: var(--text);
+}
