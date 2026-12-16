@@ -1,7 +1,31 @@
-"""Vercel Python serverless entry point: exposes the Flask app as `app`."""
+"""Vercel Python serverless entry point.
+
+Vercel rewrites every request to this function (see vercel.json), which
+means Flask would otherwise see PATH_INFO=/api/index for all URLs and
+404 everything. The rewrite therefore passes the original path as the
+``__path`` query parameter, and this WSGI wrapper restores it as
+PATH_INFO before handing the request to the Flask app.
+"""
 import os
 import sys
+from urllib.parse import parse_qsl, urlencode
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from app import app  # noqa: E402,F401
+from app import app as _flask_app  # noqa: E402
+
+
+def app(environ, start_response):
+    pairs = parse_qsl(environ.get("QUERY_STRING", ""), keep_blank_values=True)
+    original_path = None
+    kept = []
+    for key, value in pairs:
+        if key == "__path" and original_path is None:
+            original_path = value
+        else:
+            kept.append((key, value))
+    if original_path:
+        environ["PATH_INFO"] = original_path if original_path.startswith("/") else "/" + original_path
+        environ["QUERY_STRING"] = urlencode(kept)
+        environ["SCRIPT_NAME"] = ""
+    return _flask_app(environ, start_response)
