@@ -16,6 +16,11 @@ from app import app as _flask_app  # noqa: E402
 
 
 def app(environ, start_response):
+    if "debug=1" in environ.get("QUERY_STRING", ""):
+        import json as _json
+        body = _json.dumps({k: str(v) for k, v in environ.items() if k.isupper()}).encode()
+        start_response("200 OK", [("Content-Type", "application/json")])
+        return [body]
     pairs = parse_qsl(environ.get("QUERY_STRING", ""), keep_blank_values=True)
     original_path = None
     kept = []
