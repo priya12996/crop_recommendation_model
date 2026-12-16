@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crop Recommendation — फसल सिफ़ारिश</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div>
+    <h1 data-en="🌾 Crop Recommendation" data-hi="🌾 फसल सिफ़ारिश">🌾 Crop Recommendation</h1>
+    <p class="sub" data-en="RandomForest model · temperature, humidity &amp; rainfall → top-3 crops"
+       data-hi="RandomForest मॉडल · तापमान, नमी और वर्षा → शीर्ष 3 फ़सलें">RandomForest model · temperature, humidity &amp; rainfall → top-3 crops</p>
+  </div>
+  <button id="langToggle" type="button" aria-label="Toggle Hindi / English">हिंदी</button>
+</header>
+
+<main>
+  <section class="card">
+    <h2 data-en="1. Fill weather by city (optional)" data-hi="1. शहर से मौसम भरें (वैकल्पिक)">1. Fill weather by city (optional)</h2>
+    <div class="row">
+      <input id="city" type="text" placeholder="e.g. Bijnor" autocomplete="off">
+      <button id="weatherBtn" type="button" data-en="Get weather" data-hi="मौसम लाएँ">Get weather</button>
+    </div>
+    <p id="weatherMsg" class="msg" role="status"></p>
+  </section>
+
+  <section class="card">
+    <h2 data-en="2. Enter conditions" data-hi="2. स्थिति दर्ज करें">2. Enter conditions</h2>
+    <form id="predictForm">
+      <label>
+        <span data-en="Temperature (°C)" data-hi="तापमान (°C)">Temperature (°C)</span>
+        <input id="temperature" type="number" step="any" min="-10" max="60" required placeholder="e.g. 25">
+      </label>
+      <label>
+        <span data-en="Humidity (%)" data-hi="नमी (%)">Humidity (%)</span>
+        <input id="humidity" type="number" step="any" min="0" max="100" required placeholder="e.g. 70">
+      </label>
+      <label>
+        <span data-en="Rainfall (mm, seasonal)" data-hi="वर्षा (मिमी, मौसमी)">Rainfall (mm, seasonal)</span>
+        <input id="rainfall" type="number" step="any" min="0" max="1000" required placeholder="e.g. 150">
+      </label>
+      <button type="submit" class="primary" data-en="Recommend crops" data-hi="फ़सल सुझाएँ">Recommend crops</button>
+    </form>
+    <p class="hint" data-en="Try: rice-like 21°C / 82% / 203mm · maize-like 22°C / 65% / 85mm · apple-like 22°C / 92% / 113mm"
+       data-hi="आज़माएँ: धान जैसा 21°C / 82% / 203mm · मक्का जैसा 22°C / 65% / 85mm · सेब जैसा 22°C / 92% / 113mm">Try: rice-like 21°C / 82% / 203mm · maize-like 22°C / 65% / 85mm · apple-like 22°C / 92% / 113mm</p>
+    <p id="errorMsg" class="msg error" role="alert"></p>
+  </section>
+
+  <section id="results" class="hidden">
+    <h2 data-en="Top-3 recommended crops" data-hi="शीर्ष 3 सुझाई गई फ़सलें">Top-3 recommended crops</h2>
+    <div id="cropCards" class="cards"></div>
+    <div id="infoCards" class="cards"></div>
+  </section>
+
+  <p class="disclaimer" data-en="Disclaimer: this model uses only temperature, humidity and rainfall — no soil N/P/K or pH. Results are guidance for learning/demo, not a guarantee. Confirm with soil testing and your local agriculture officer before sowing. Fertilizer/pest notes are general; follow product labels and local regulations."
+     data-hi="अस्वीकरण: यह मॉडल केवल तापमान, नमी और वर्षा का उपयोग करता है — मिट्टी के N/P/K या pH का नहीं। परिणाम केवल मार्गदर्शन हैं, गारंटी नहीं। बुवाई से पहले मिट्टी परीक्षण और स्थानीय कृषि अधिकारी से पुष्टि करें।">Disclaimer: this model uses only temperature, humidity and rainfall — no soil N/P/K or pH. Results are guidance for learning/demo, not a guarantee. Confirm with soil testing and your local agriculture officer before sowing. Fertilizer/pest notes are general; follow product labels and local regulations.</p>
+</main>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
