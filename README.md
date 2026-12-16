@@ -140,3 +140,25 @@ on a small always-on host, e.g. Render with start command
 
 Python · Flask · scikit-learn (RandomForest) · NumPy · vanilla JS/CSS ·
 OpenWeatherMap (optional, env-var key) · Vercel Python serverless
+
+## Hardening (Dec 2026)
+
+- **Validation:** `POST /api/predict` enforces temperature −10…60 °C,
+  humidity 0…100 %, rainfall 0…1000 mm (booleans/NaN/inf rejected);
+  `GET /api/weather` sanitises `city` (≤80 chars, letters/spaces/`.,'-`
+  only). Every API error is `{"error": "...", "detail": "..."}` with
+  400/404/405/413/429/502 as appropriate.
+- **Rate limit:** per-instance in-memory, 60 predict + 60 weather
+  requests/min/client. Honest limit: serverless instances each count
+  separately and cold starts reset it — it blunts bursts, it is not a
+  global quota (use Vercel Firewall / Upstash for a hard limit).
+- **Caching/headers:** weather `Cache-Control: public, max-age=60,
+  s-maxage=300, stale-while-revalidate=600`; predict/health `no-store`;
+  security headers (`nosniff`, `X-Frame-Options: DENY`, referrer +
+  permissions policies) via Flask and `vercel.json`. Static assets get
+  1 h + stale-while-revalidate — **not** `immutable`, because filenames
+  are not content-hashed and immutable would serve stale JS/CSS.
+- **Live weather key (optional):** Vercel → Project → Settings →
+  Environment Variables → `OPENWEATHER_API_KEY` = a **new** key → redeploy.
+  ⚠️ The old OpenWeatherMap/Plant.id keys remain in git history and must
+  be revoked/rotated; demo labels stay until a new key is set.

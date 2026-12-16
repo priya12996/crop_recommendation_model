@@ -16,11 +16,14 @@ $("weatherBtn").addEventListener("click", async () => {
   const msg = $("weatherMsg");
   msg.className = "msg";
   if (!city) { msg.textContent = hindi ? "पहले शहर का नाम लिखें।" : "Enter a city name first."; return; }
+  if (city.length > 80) { msg.className = "msg error"; msg.textContent = hindi ? "शहर का नाम बहुत लंबा है (अधिकतम 80 अक्षर)।" : "City name is too long (max 80 characters)."; return; }
+  const btn = $("weatherBtn");
+  btn.disabled = true;
   msg.textContent = hindi ? "मौसम ला रहे हैं…" : "Fetching weather…";
   try {
     const res = await fetch("/api/weather?city=" + encodeURIComponent(city));
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Weather lookup failed.");
+    if (!res.ok) throw new Error(data.detail || data.error || "Weather lookup failed.");
     if (data.temperature != null) $("temperature").value = data.temperature;
     if (data.humidity != null) $("humidity").value = data.humidity;
     if (data.rainfall != null) $("rainfall").value = data.rainfall;
@@ -36,6 +39,8 @@ $("weatherBtn").addEventListener("click", async () => {
   } catch (err) {
     msg.className = "msg error";
     msg.textContent = err.message;
+  } finally {
+    btn.disabled = false;
   }
 });
 
@@ -47,7 +52,9 @@ function esc(s) {
 $("predictForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const err = $("errorMsg");
-  err.textContent = "";
+  err.textContent = hindi ? "फ़सल सुझाव ला रहे हैं…" : "Recommending crops…";
+  const submitBtn = e.target.querySelector('button[type="submit"]');
+  if (submitBtn) submitBtn.disabled = true;
   const payload = {
     temperature: $("temperature").value,
     humidity: $("humidity").value,
@@ -60,10 +67,18 @@ $("predictForm").addEventListener("submit", async (e) => {
       body: JSON.stringify(payload),
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Prediction failed.");
+    if (!res.ok) throw new Error(data.detail || data.error || "Prediction failed.");
+    if (!Array.isArray(data.predictions) || data.predictions.length === 0) {
+      err.textContent = hindi ? "कोई सुझाव नहीं मिला — मान बदलकर फिर कोशिश करें।" : "No recommendation returned — adjust the values and try again.";
+      $("results").classList.add("hidden");
+      return;
+    }
+    err.textContent = "";
     render(data.predictions);
   } catch (ex) {
     err.textContent = ex.message;
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
   }
 });
 

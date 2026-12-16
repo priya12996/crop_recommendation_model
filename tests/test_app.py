@@ -54,7 +54,40 @@ class CropAppTest(unittest.TestCase):
         self.assertEqual(data["source"], "demo")
 
     def test_weather_requires_city(self):
-        self.assertEqual(self.client.get("/api/weather").status_code, 400)
+        res = self.client.get("/api/weather")
+        self.assertEqual(res.status_code, 400)
+        body = res.get_json()
+        self.assertIn("error", body)
+        self.assertIn("detail", body)
+
+    def test_error_shape_and_ranges(self):
+        for payload in (
+            {"temperature": 999, "humidity": 50, "rainfall": 100},
+            {"temperature": True, "humidity": 50, "rainfall": 100},
+            {"temperature": 25, "humidity": 50, "rainfall": "nan"},
+            {"temperature": 25, "humidity": 50},
+        ):
+            res = self.client.post("/api/predict", json=payload)
+            self.assertEqual(res.status_code, 400, payload)
+            self.assertEqual(set(res.get_json()), {"error", "detail"})
+
+    def test_method_not_allowed_json(self):
+        res = self.client.get("/api/predict")
+        self.assertEqual(res.status_code, 405)
+        self.assertIn("detail", res.get_json())
+        self.assertIn("POST", res.headers.get("Allow", ""))
+
+    def test_city_sanitization(self):
+        for city in ("<script>", "x" * 81, "Bijnor;DROP"):
+            res = self.client.get("/api/weather", query_string={"city": city})
+            self.assertEqual(res.status_code, 400, city)
+
+    def test_security_and_cache_headers(self):
+        res = self.client.get("/api/weather?city=Bijnor")
+        self.assertEqual(res.headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertIn("s-maxage=300", res.headers.get("Cache-Control", ""))
+        res = self.client.post("/api/predict", json={"temperature": 20.9, "humidity": 82, "rainfall": 203})
+        self.assertEqual(res.headers.get("Cache-Control"), "no-store")
 
 
 if __name__ == "__main__":

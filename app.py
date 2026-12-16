@@ -25,8 +25,12 @@ Fixes vs. the originals:
 
 import csv
 import json
+import math
 import os
+import re
 import threading
+import time
+from collections import defaultdict, deque
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -37,6 +41,72 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_PATH = os.path.join(BASE_DIR, "data", "crops.csv")
 
 app = Flask(__name__)
+
+app.config["MAX_CONTENT_LENGTH"] = 16 * 1024  # predict payloads are tiny
+
+# --- Hardening helpers -----------------------------------------------------
+# Consistent error shape for every API failure: {"error": ..., "detail": ...}
+# ("error" stays a short human-readable string for older clients; the
+# frontend prefers "detail" when present).
+def api_error(message, detail=None, status=400):
+    return jsonify(error=message, detail=detail or message), status
+
+
+# Per-instance in-memory rate limit. HONEST LIMIT: on serverless each warm
+# instance has its own counter and cold starts reset it, so this only
+# blunts bursts/abuse from one client hitting one instance -- it is NOT a
+# global quota. For a hard limit use Vercel Firewall / Upstash Redis.
+_RATE_LIMITS = {"predict": (60, 60), "weather": (60, 60)}  # (max, window s)
+_rate_hits = defaultdict(deque)
+_rate_lock = threading.Lock()
+
+
+def rate_limited(bucket):
+    limit, window = _RATE_LIMITS[bucket]
+    client = (request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+              or request.remote_addr or "unknown")
+    now = time.monotonic()
+    with _rate_lock:
+        hits = _rate_hits[(bucket, client)]
+        while hits and hits[0] <= now - window:
+            hits.popleft()
+        if len(hits) >= limit:
+            retry = max(1, int(window - (now - hits[0])) + 1)
+            resp, status = api_error(
+                "Too many requests",
+                f"Rate limit: {limit} {bucket} requests per {window}s per client. Retry in {retry}s.",
+                429)
+            resp.headers["Retry-After"] = str(retry)
+            return resp, status
+        hits.append(now)
+    return None
+
+
+_CITY_RE = re.compile(r"^[A-Za-z\u00C0-\u024F\u0900-\u097F][A-Za-z\u00C0-\u024F\u0900-\u097F .,'-]*$")
+
+
+def clean_city(raw):
+    """Return (city, error_detail). Length-capped, no markup/control chars."""
+    city = " ".join((raw or "").split())
+    if not city:
+        return None, "'city' query parameter is required, e.g. /api/weather?city=Bijnor"
+    if len(city) > 80:
+        return None, "'city' must be at most 80 characters."
+    if not _CITY_RE.match(city):
+        return None, "'city' may contain only letters, spaces, hyphens, apostrophes, dots and commas."
+    return city, None
+
+
+@app.after_request
+def _security_headers(resp):
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    resp.headers.setdefault("Permissions-Policy", "geolocation=(), camera=(), microphone=()")
+    if request.path.startswith("/api/") and "Cache-Control" not in resp.headers:
+        resp.headers["Cache-Control"] = "no-store"
+    return resp
+
 
 FEATURES = ("temperature", "humidity", "rainfall")
 
@@ -144,15 +214,21 @@ def predict_top3(temperature, humidity, rainfall):
 
 def _validate(payload):
     """Return (values dict, error message or None)."""
+    if not isinstance(payload, dict):
+        return None, "Request body must be a JSON object with temperature, humidity and rainfall."
     values = {}
     for field in FEATURES:
-        raw = payload.get(field) if isinstance(payload, dict) else None
+        raw = payload.get(field)
         if raw is None or (isinstance(raw, str) and not raw.strip()):
             return None, f"'{field}' is required."
+        if isinstance(raw, bool):
+            return None, f"'{field}' must be a number."
         try:
             value = float(raw)
         except (TypeError, ValueError):
             return None, f"'{field}' must be a number."
+        if not math.isfinite(value):
+            return None, f"'{field}' must be a finite number."
         low, high, unit = RANGES[field]
         if not (low <= value <= high):
             return None, f"'{field}' must be between {low:g} and {high:g} {unit}."
@@ -185,12 +261,17 @@ def health():
 
 @app.route("/api/predict", methods=["POST"])
 def predict():
+    limited = rate_limited("predict")
+    if limited:
+        return limited
     payload = request.get_json(silent=True)
     if payload is None:
+        if request.data and "json" in (request.content_type or ""):
+            return api_error("Invalid input", "Request body is not valid JSON.", 400)
         payload = request.form.to_dict()
     values, error = _validate(payload)
     if error:
-        return jsonify(error=error), 400
+        return api_error("Invalid input", error, 400)
     top3 = predict_top3(values["temperature"], values["humidity"], values["rainfall"])
     return jsonify(
         input=values,
@@ -216,13 +297,19 @@ _DEMO_WEATHER = {
 
 @app.route("/api/weather")
 def weather():
-    city = (request.args.get("city") or "").strip()
-    if not city:
-        return jsonify(error="'city' query parameter is required, e.g. /api/weather?city=Bijnor"), 400
+    limited = rate_limited("weather")
+    if limited:
+        return limited
+    city, city_error = clean_city(request.args.get("city"))
+    if city_error:
+        return api_error("Invalid input", city_error, 400)
 
     api_key = os.environ.get("OPENWEATHER_API_KEY", "").strip()
     if not api_key:
-        return jsonify(city=city, source="demo", demo=True, **_DEMO_WEATHER)
+        resp = jsonify(city=city, source="demo", demo=True, **_DEMO_WEATHER)
+        # Short cache: weather changes slowly; demo payload is static.
+        resp.headers["Cache-Control"] = "public, max-age=60, s-maxage=300, stale-while-revalidate=600"
+        return resp
 
     query = urllib.parse.urlencode(
         {"q": city, "appid": api_key, "units": "metric"}
@@ -233,13 +320,13 @@ def weather():
             data = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
-            return jsonify(error=f"City '{city}' not found."), 404
-        return jsonify(error="Weather service error. Please enter values manually."), 502
+            return api_error("City not found", f"City '{city}' not found.", 404)
+        return api_error("Weather service error", "Weather service error. Please enter values manually.", 502)
     except (urllib.error.URLError, TimeoutError, ValueError):
-        return jsonify(error="Weather service unreachable. Please enter values manually."), 502
+        return api_error("Weather service unreachable", "Weather service unreachable. Please enter values manually.", 502)
 
     rain = data.get("rain") or {}
-    return jsonify(
+    resp = jsonify(
         city=data.get("name", city),
         source="openweathermap",
         demo=False,
@@ -251,13 +338,39 @@ def weather():
         description=(data.get("weather") or [{}])[0].get("description", ""),
         note="Rainfall here is recent rain volume, not seasonal total — adjust before predicting.",
     )
+    resp.headers["Cache-Control"] = "public, max-age=60, s-maxage=300, stale-while-revalidate=600"
+    return resp
 
 
 @app.errorhandler(404)
 def not_found(_exc):
     if request.path.startswith("/api/"):
-        return jsonify(error="Not found."), 404
+        return api_error("Not found", f"No such endpoint: {request.path}", 404)
     return render_template("index.html"), 404
+
+
+@app.errorhandler(405)
+def method_not_allowed(exc):
+    if request.path.startswith("/api/"):
+        resp, status = api_error(
+            "Method not allowed",
+            f"{request.method} is not allowed on {request.path}.", 405)
+        if getattr(exc, "valid_methods", None):
+            resp.headers["Allow"] = ", ".join(exc.valid_methods)
+        return resp, status
+    return api_error("Method not allowed", f"{request.method} is not allowed here.", 405)
+
+
+@app.errorhandler(413)
+def payload_too_large(_exc):
+    return api_error("Payload too large", "Request body exceeds the size limit.", 413)
+
+
+@app.errorhandler(500)
+def internal_error(_exc):
+    if request.path.startswith("/api/"):
+        return api_error("Internal server error", "Something went wrong. Please try again.", 500)
+    return render_template("index.html"), 500
 
 
 if __name__ == "__main__":
