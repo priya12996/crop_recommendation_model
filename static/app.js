@@ -1,0 +1,95 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+let hindi = false;
+
+$("langToggle").addEventListener("click", () => {
+  hindi = !hindi;
+  document.querySelectorAll("[data-en]").forEach((el) => {
+    el.textContent = hindi ? el.dataset.hi : el.dataset.en;
+  });
+  $("langToggle").textContent = hindi ? "English" : "हिंदी";
+  document.documentElement.lang = hindi ? "hi" : "en";
+});
+
+$("weatherBtn").addEventListener("click", async () => {
+  const city = $("city").value.trim();
+  const msg = $("weatherMsg");
+  msg.className = "msg";
+  if (!city) { msg.textContent = hindi ? "पहले शहर का नाम लिखें।" : "Enter a city name first."; return; }
+  msg.textContent = hindi ? "मौसम ला रहे हैं…" : "Fetching weather…";
+  try {
+    const res = await fetch("/api/weather?city=" + encodeURIComponent(city));
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Weather lookup failed.");
+    if (data.temperature != null) $("temperature").value = data.temperature;
+    if (data.humidity != null) $("humidity").value = data.humidity;
+    if (data.rainfall != null) $("rainfall").value = data.rainfall;
+    if (data.demo) {
+      msg.className = "msg demo";
+      msg.textContent = (hindi ? "⚠️ डेमो डेटा (API key सेट नहीं है) — " : "⚠️ Demo data (no API key configured) — ")
+        + data.city + ": " + data.temperature + "°C, " + data.humidity + "%, " + data.rainfall
+        + "mm. " + (hindi ? "ये असली मौसम नहीं है; मान बदलकर देखें।" : "This is not live weather; edit the values as needed.");
+    } else {
+      msg.textContent = data.city + ": " + data.temperature + "°C, " + data.humidity + "%, "
+        + (data.description || "") + ". " + (data.note || "");
+    }
+  } catch (err) {
+    msg.className = "msg error";
+    msg.textContent = err.message;
+  }
+});
+
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+$("predictForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = $("errorMsg");
+  err.textContent = "";
+  const payload = {
+    temperature: $("temperature").value,
+    humidity: $("humidity").value,
+    rainfall: $("rainfall").value,
+  };
+  try {
+    const res = await fetch("/api/predict", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Prediction failed.");
+    render(data.predictions);
+  } catch (ex) {
+    err.textContent = ex.message;
+  }
+});
+
+function render(predictions) {
+  $("results").classList.remove("hidden");
+  $("cropCards").innerHTML = predictions.map((p, i) => {
+    const pct = Math.round(p.confidence * 1000) / 10;
+    return `<article class="crop-card${i === 0 ? " top" : ""}">
+      <div class="rank">#${i + 1}${i === 0 ? " · " + (hindi ? "सबसे उपयुक्त" : "best match") : ""}</div>
+      <div class="name">${esc(p.crop)}</div>
+      <div class="bar"><div style="width:${pct}%"></div></div>
+      <div class="conf">${pct}% ${hindi ? "विश्वास" : "confidence"}</div>
+    </article>`;
+  }).join("");
+
+  const top = predictions[0];
+  const info = top.info || {};
+  const cards = [
+    ["🧪 " + (hindi ? "उर्वरक" : "Fertilizer"), info.fertilizer],
+    ["🐛 " + (hindi ? "कीट प्रबंधन" : "Pest management"), info.pest],
+    ["🔄 " + (hindi ? "फ़सल चक्र" : "Crop rotation"), info.rotation_next],
+    ["🌱 " + (hindi ? "मिट्टी व मौसम" : "Soil & season"),
+      [info.soil, info.season].filter(Boolean).join(" · ")],
+  ].filter(([, v]) => v);
+  $("infoCards").innerHTML = cards.map(([title, body]) =>
+    `<article class="info-card"><h3>${esc(title)} — ${esc(top.crop)}</h3><p>${esc(body)}</p></article>`
+  ).join("");
+  $("results").scrollIntoView({ behavior: "smooth", block: "start" });
+}
