@@ -16,7 +16,7 @@ from app import app as _flask_app  # noqa: E402
 
 
 def app(environ, start_response):
-    if "debug=1" in environ.get("QUERY_STRING", ""):
+    if environ.get("HTTP_X_DEBUG") == "1":
         import json as _json
         body = _json.dumps({k: str(v) for k, v in environ.items() if k.isupper()}).encode()
         start_response("200 OK", [("Content-Type", "application/json")])
