@@ -3,7 +3,7 @@
 Vercel rewrites every request to this function (see vercel.json), which
 means Flask would otherwise see PATH_INFO=/api/index for all URLs and
 404 everything. The rewrite therefore passes the original path as the
-``__path`` query parameter, and this WSGI wrapper restores it as
+``path`` query parameter, and this WSGI wrapper restores it as
 PATH_INFO before handing the request to the Flask app.
 """
 import os
@@ -20,7 +20,7 @@ def app(environ, start_response):
     original_path = None
     kept = []
     for key, value in pairs:
-        if key == "__path" and original_path is None:
+        if key == "path" and original_path is None:
             original_path = value
         else:
             kept.append((key, value))

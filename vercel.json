@@ -5,5 +5,5 @@
       "includeFiles": "{data/**,templates/**,static/**,app.py}"
     }
   },
-  "rewrites": [{ "source": "/:path*", "destination": "/api/index?__path=/:path*" }]
+  "rewrites": [{ "source": "/:path*", "destination": "/api/index?path=/:path*" }]
 }
