@@ -1,6 +1,6 @@
 # 🌾 Crop Recommendation Model
 
-**Live demo:** _coming soon (Vercel deployment pending)_
+**Live demo:** 🟢 [crop-recommendation-model.vercel.app](https://crop-recommendation-model.vercel.app)
 
 A RandomForest model that recommends the **top-3 crops** for given
 temperature, humidity and rainfall, with confidence scores and practical
