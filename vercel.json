@@ -1,14 +1,4 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "functions": {
-    "api/index.py": {
-      "includeFiles": "{data/**,templates/**,static/**,app.py}"
-    }
-  },
-  "rewrites": [
-    {
-      "source": "/:path*",
-      "destination": "/api/index/:path*"
-    }
-  ]
+  "framework": "flask"
 }
