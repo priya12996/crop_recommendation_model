@@ -1,10 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": null,
   "functions": {
-    "api/*.py": {
-      "includeFiles": "{app.py,vercel_dispatch.py,data/**,templates/**}",
-      "maxDuration": 60
-    }
+    "api/health.py": { "includeFiles": "{app.py,vercel_dispatch.py,data/**,templates/**}", "maxDuration": 60 },
+    "api/predict.py": { "includeFiles": "{app.py,vercel_dispatch.py,data/**,templates/**}", "maxDuration": 60 },
+    "api/weather.py": { "includeFiles": "{app.py,vercel_dispatch.py,data/**,templates/**}", "maxDuration": 60 }
   }
 }
