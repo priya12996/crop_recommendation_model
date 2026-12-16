@@ -16,11 +16,6 @@ from app import app as _flask_app  # noqa: E402
 
 
 def app(environ, start_response):
-    if environ.get("HTTP_X_DEBUG") == "1":
-        import json as _json
-        body = _json.dumps({k: str(v) for k, v in environ.items() if k.isupper()}).encode()
-        start_response("200 OK", [("Content-Type", "application/json")])
-        return [body]
     if environ.get("PATH_INFO", "").startswith("/api/index/"):
         environ["PATH_INFO"] = environ["PATH_INFO"][len("/api/index"):]
     pairs = parse_qsl(environ.get("QUERY_STRING", ""), keep_blank_values=True)
