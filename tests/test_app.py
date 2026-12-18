@@ -6,6 +6,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.pop("OPENWEATHER_API_KEY", None)
 
+import app as app_module  # noqa: E402
 from app import app  # noqa: E402
 
 
@@ -23,7 +24,7 @@ class CropAppTest(unittest.TestCase):
         self.assertEqual(data["status"], "ok")
         self.assertEqual(data["rows"], 2200)
         self.assertEqual(data["n_classes"], 22)
-        self.assertEqual(data["weather"], "demo-fallback")
+        self.assertIn("live-no-key", data["weather"])
 
     def test_predict_rice_like(self):
         res = self.client.post(
@@ -48,10 +49,51 @@ class CropAppTest(unittest.TestCase):
             self.assertEqual(res.status_code, 400, payload)
             self.assertIn("error", res.get_json())
 
-    def test_weather_demo_fallback_is_labelled(self):
+    def _mock_open_meteo(self):
+        calls = {"n": 0}
+        def fake_get_json(url, params=None, timeout=6):
+            calls["n"] += 1
+            if "geocoding" in url:
+                return {"results": [{"name": "Bijnor", "country": "India",
+                                      "country_code": "IN", "admin1": "Uttar Pradesh",
+                                      "latitude": 29.373, "longitude": 78.136}]}
+            return {"current": {"temperature_2m": 21.5, "relative_humidity_2m": 70,
+                                 "weather_code": 2, "precipitation": 0.0},
+                    "daily": {"precipitation_sum": [10.0, 5.5, 0, 0, 2.0, 0, 0]}}
+        app_module._http_get_json = fake_get_json
+        app_module._weather_cache.clear()
+        app_module._geocode_cache.clear()
+        return calls
+
+    def test_weather_live_open_meteo_and_cached(self):
+        calls = self._mock_open_meteo()
         data = self.client.get("/api/weather?city=Bijnor").get_json()
+        self.assertFalse(data["demo"])
+        self.assertEqual(data["source"], "Open-Meteo")
+        self.assertEqual(data["temperature"], 21.5)
+        # Rainfall filled = next-7-days forecast total.
+        self.assertEqual(data["rainfall"], 17.5)
+        self.client.get("/api/weather?city=Bijnor")
+        self.assertEqual(calls["n"], 2)  # cached, no new HTTP
+
+    def test_weather_demo_only_when_providers_down(self):
+        original = app_module._fetch_weather_city
+        app_module._fetch_weather_city = lambda city: None
+        try:
+            data = self.client.get("/api/weather?city=Bijnor").get_json()
+        finally:
+            app_module._fetch_weather_city = original
         self.assertTrue(data["demo"])
         self.assertEqual(data["source"], "demo")
+
+    def test_predict_extrapolation_warning(self):
+        res = self.client.post("/api/predict",
+                               json={"temperature": 55, "humidity": 82, "rainfall": 203})
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(any("temperature" in w for w in res.get_json()["warnings"]))
+        res = self.client.post("/api/predict",
+                               json={"temperature": 20.9, "humidity": 82, "rainfall": 203})
+        self.assertEqual(res.get_json()["warnings"], [])
 
     def test_weather_requires_city(self):
         res = self.client.get("/api/weather")
@@ -83,6 +125,7 @@ class CropAppTest(unittest.TestCase):
             self.assertEqual(res.status_code, 400, city)
 
     def test_security_and_cache_headers(self):
+        self._mock_open_meteo()
         res = self.client.get("/api/weather?city=Bijnor")
         self.assertEqual(res.headers.get("X-Content-Type-Options"), "nosniff")
         self.assertIn("s-maxage=300", res.headers.get("Cache-Control", ""))

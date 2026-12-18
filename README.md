@@ -56,12 +56,15 @@ Desktop/                Original code, kept for reference (not deployed)
 | Endpoint | Description |
 |---|---|
 | `GET /` | Web UI |
-| `GET /api/health` | Status, model config, rows/classes, weather mode (`live` / `demo-fallback`) |
+| `GET /api/health` | Status, model config, rows/classes, weather mode (`live-no-key`) |
 | `POST /api/predict` | Body `{"temperature": 20.9, "humidity": 82, "rainfall": 203}` → top-3 crops with confidence + guidance info. Validated inputs, friendly 400 errors |
-| `GET /api/weather?city=Bijnor` | Current weather via OpenWeatherMap if `OPENWEATHER_API_KEY` is set; otherwise clearly labelled demo data (`"demo": true`) |
+| `GET /api/weather?city=Bijnor` | LIVE current weather, no API key needed (Open-Meteo primary, MET Norway fallback; cached 10 min/city). Labelled demo sample only if every provider is unreachable |
 
-Note: OpenWeatherMap returns *recent* rain volume, not seasonal rainfall —
-the UI/API warn to adjust the rainfall field before predicting.
+Note: the rainfall filled by the weather button is the **next-7-days
+forecast precipitation total**, not seasonal rainfall — the UI/API warn
+to adjust the rainfall field to your season before predicting. Predict
+responses also carry `warnings` when an input is outside the training
+data range (extrapolation), without blocking the prediction.
 
 ## Model card
 
@@ -110,8 +113,8 @@ pip install -r requirements.txt
 python app.py                    # http://127.0.0.1:5000
 ```
 
-Optional live weather: `OPENWEATHER_API_KEY=<your-key> python app.py`
-(without it, the weather button returns clearly labelled demo data).
+Weather is live with no key at all (Open-Meteo + MET Norway).
+`OPENWEATHER_API_KEY` is only an optional third fallback.
 
 Tests: `python -m unittest discover -s tests`
 Metrics: `python scripts/evaluate.py`
@@ -120,8 +123,8 @@ Metrics: `python scripts/evaluate.py`
 
 1. Sign in to [vercel.com](https://vercel.com) with GitHub and import this
    repository (framework preset: **Other**; root directory: repo root).
-2. (Optional, for live weather) Project → Settings → Environment
-   Variables → add `OPENWEATHER_API_KEY` with a **new, rotated** key.
+2. No env vars needed — weather is live without a key. (Optional:
+   `OPENWEATHER_API_KEY` as a third fallback, **new** key only.)
 3. Deploy. `vercel.json` routes everything to `api/index.py`, which
    exposes the Flask app; `data/`, `templates/` and `static/` are bundled
    via `includeFiles`.
@@ -139,7 +142,7 @@ on a small always-on host, e.g. Render with start command
 ## Tech
 
 Python · Flask · scikit-learn (RandomForest) · NumPy · vanilla JS/CSS ·
-OpenWeatherMap (optional, env-var key) · Vercel Python serverless
+Open-Meteo + MET Norway live weather (no key) · Vercel Python serverless
 
 ## Hardening (Dec 2026)
 
@@ -158,7 +161,9 @@ OpenWeatherMap (optional, env-var key) · Vercel Python serverless
   permissions policies) via Flask and `vercel.json`. Static assets get
   1 h + stale-while-revalidate — **not** `immutable`, because filenames
   are not content-hashed and immutable would serve stale JS/CSS.
-- **Live weather key (optional):** Vercel → Project → Settings →
-  Environment Variables → `OPENWEATHER_API_KEY` = a **new** key → redeploy.
-  ⚠️ The old OpenWeatherMap/Plant.id keys remain in git history and must
-  be revoked/rotated; demo labels stay until a new key is set.
+- **Weather:** live without a key (Open-Meteo → MET Norway → optional
+  OpenWeatherMap key), cached in-memory 10 min per city + CDN headers;
+  frontend fetches time out after 15 s, and predict inputs are
+  range-checked in the browser before submitting. ⚠️ The old
+  OpenWeatherMap/Plant.id keys remain in git history and must be
+  revoked/rotated in their dashboards and never reused.

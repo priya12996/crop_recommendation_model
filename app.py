@@ -17,10 +17,12 @@ Fixes vs. the originals:
   * Pickle reloaded on every request — replaced by the lazy singleton.
   * Missing templates (both apps crashed on ``/``) — ``templates/`` and
     ``static/`` now exist.
-  * Hardcoded OpenWeatherMap / Plant.id API keys — removed. Weather uses
-    the ``OPENWEATHER_API_KEY`` environment variable only, with a clearly
-    labelled demo fallback when it is not set. Plant.id disease detection
-    is not carried over (it needs a paid key; see README).
+  * Hardcoded OpenWeatherMap / Plant.id API keys — removed. Weather is
+    live WITHOUT any key (Open-Meteo primary, MET Norway fallback; an
+    optional ``OPENWEATHER_API_KEY`` env var is only a third fallback),
+    with a clearly labelled demo sample only if every provider is
+    unreachable. Plant.id disease detection is not carried over (it
+    needs a paid key; see README).
 """
 
 import csv
@@ -190,6 +192,12 @@ def get_model():
                     rows=len(xs),
                     classes=sorted(set(ys)),
                     features=list(FEATURES),
+                    # Training-data ranges, used to warn (not block) when a
+                    # prediction input extrapolates beyond what the model saw.
+                    feature_ranges={
+                        f: (min(row[i] for row in xs), max(row[i] for row in xs))
+                        for i, f in enumerate(FEATURES)
+                    },
                 )
                 _model = clf
     return _model
@@ -255,7 +263,7 @@ def health():
         features=_model_meta.get("features"),
         classes=_model_meta.get("classes"),
         n_classes=len(model.classes_),
-        weather="live" if os.environ.get("OPENWEATHER_API_KEY") else "demo-fallback",
+        weather="live-no-key (Open-Meteo + MET Norway)",
     )
 
 
@@ -273,9 +281,19 @@ def predict():
     if error:
         return api_error("Invalid input", error, 400)
     top3 = predict_top3(values["temperature"], values["humidity"], values["rainfall"])
+    warnings = []
+    for field, (low, high) in (_model_meta.get("feature_ranges") or {}).items():
+        if not (low <= values[field] <= high):
+            unit = RANGES[field][2]
+            warnings.append(
+                f"{field}={values[field]:g} {unit} is outside the training "
+                f"data range ({low:g}–{high:g} {unit}); treat this "
+                "prediction with extra caution."
+            )
     return jsonify(
         input=values,
         predictions=top3,
+        warnings=warnings,
         note=(
             "Recommendation uses only temperature, humidity and rainfall "
             "(no soil N/P/K or pH). Treat as guidance, not a guarantee — "
@@ -284,15 +302,161 @@ def predict():
     )
 
 
-# Demo weather shown only when OPENWEATHER_API_KEY is not configured.
-# Clearly labelled as demo in the response and in the UI; never presented
-# as a live reading.
+# Live weather WITHOUT any API key: Open-Meteo (geocoding + forecast)
+# primary, MET Norway (api.met.no) fallback, optional OPENWEATHER_API_KEY
+# as a third fallback. A labelled demo sample is returned only if every
+# provider is unreachable. Results are cached in-memory per warm instance
+# for 10 minutes (plus CDN Cache-Control), so repeat lookups for the same
+# city do not re-hit the providers.
 _DEMO_WEATHER = {
     "temperature": 28.0,
     "humidity": 65.0,
     "rainfall": 120.0,
-    "description": "demo data (no API key configured)",
+    "description": "demo data (live weather providers unreachable)",
 }
+
+_WEATHER_UA = "CropRecommendation/1.0 (github.com/priya12996/crop_recommendation_model)"
+_weather_cache = {}
+_geocode_cache = {}
+_weather_cache_lock = threading.Lock()
+
+_WMO_CODES = {
+    0: "clear sky", 1: "mainly clear", 2: "partly cloudy", 3: "overcast",
+    45: "fog", 48: "fog", 51: "light drizzle", 53: "drizzle", 55: "dense drizzle",
+    61: "slight rain", 63: "moderate rain", 65: "heavy rain",
+    71: "slight snow", 73: "moderate snow", 75: "heavy snow",
+    80: "rain showers", 81: "rain showers", 82: "violent rain showers",
+    95: "thunderstorm", 96: "thunderstorm with hail", 99: "thunderstorm with hail",
+}
+
+
+def _http_get_json(url, params=None, timeout=6):
+    if params:
+        url = url + "?" + urllib.parse.urlencode(params)
+    req = urllib.request.Request(url, headers={"User-Agent": _WEATHER_UA})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _geocode(city):
+    """City -> place dict via Open-Meteo geocoding (no key).
+
+    Raises LookupError for an unknown place; network errors propagate.
+    """
+    key = city.lower()
+    with _weather_cache_lock:
+        hit = _geocode_cache.get(key)
+        if hit and hit[0] > time.monotonic():
+            return hit[1]
+    data = _http_get_json("https://geocoding-api.open-meteo.com/v1/search",
+                          {"name": city, "count": 5, "language": "en", "format": "json"})
+    results = data.get("results") or []
+    if not results:
+        raise LookupError(city)
+    exact = [r for r in results if str(r.get("name", "")).lower() == key]
+    pool = exact or results
+    place = next((r for r in pool if r.get("country_code") == "IN"), pool[0])
+    resolved = {"city": place.get("name") or city, "country": place.get("country", ""),
+                "region": place.get("admin1", ""),
+                "latitude": float(place["latitude"]), "longitude": float(place["longitude"])}
+    with _weather_cache_lock:
+        _geocode_cache[key] = (time.monotonic() + 86400, resolved)
+    return resolved
+
+
+def _weather_open_meteo(lat, lon):
+    data = _http_get_json("https://api.open-meteo.com/v1/forecast", {
+        "latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 7,
+        "current": "temperature_2m,relative_humidity_2m,weather_code,precipitation",
+        "daily": "precipitation_sum",
+    })
+    cur = data["current"]
+    daily_rain = [v or 0 for v in (data.get("daily") or {}).get("precipitation_sum") or []]
+    return {"temperature": cur["temperature_2m"], "humidity": cur["relative_humidity_2m"],
+            "rainfall": round(sum(daily_rain), 1),
+            "description": _WMO_CODES.get(cur.get("weather_code"), "unknown"),
+            "source": "Open-Meteo"}
+
+
+def _weather_met_no(lat, lon):
+    data = _http_get_json("https://api.met.no/weatherapi/locationforecast/2.0/compact",
+                          {"lat": round(lat, 4), "lon": round(lon, 4)})
+    series = data["properties"]["timeseries"]
+    first = series[0]["data"]
+    instant = first["instant"]["details"]
+    symbol = ((first.get("next_1_hours") or first.get("next_6_hours") or {})
+              .get("summary") or {}).get("symbol_code", "")
+    # Next-7-days precipitation from non-overlapping coverage windows
+    # (next_1_hours hourly at first, then next_6_hours).
+    from datetime import datetime, timedelta, timezone
+    total, covered_until = 0.0, ""
+    for entry in series:
+        stamp, body = entry["time"], entry["data"]
+        if stamp < covered_until:
+            continue
+        for field, hours in (("next_1_hours", 1), ("next_6_hours", 6)):
+            amount = ((body.get(field) or {}).get("details") or {}).get("precipitation_amount")
+            if amount is not None:
+                total += amount
+                start = datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+                covered_until = (start + timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+                break
+    base = symbol.split("_")[0]
+    description = {"clearsky": "clear sky", "fair": "fair",
+                   "partlycloudy": "partly cloudy", "cloudy": "cloudy"}.get(
+                       base, base.replace("showers", " showers") or "unknown")
+    return {"temperature": instant["air_temperature"],
+            "humidity": instant.get("relative_humidity"),
+            "rainfall": round(total, 1), "description": description,
+            "source": "MET Norway"}
+
+
+def _weather_openweathermap(city):
+    api_key = os.environ.get("OPENWEATHER_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("no OpenWeatherMap key configured")
+    data = _http_get_json("https://api.openweathermap.org/data/2.5/weather",
+                          {"q": city, "appid": api_key, "units": "metric"})
+    rain = data.get("rain") or {}
+    return {"temperature": data["main"]["temp"], "humidity": data["main"]["humidity"],
+            "rainfall": rain.get("1h", rain.get("3h", 0.0)),
+            "description": (data.get("weather") or [{}])[0].get("description", ""),
+            "source": "OpenWeatherMap"}
+
+
+def _fetch_weather_city(city):
+    """Live weather payload (demo=False) or None if every provider failed.
+
+    Raises LookupError for an unknown city. ``rainfall`` is the forecast
+    precipitation total for the next 7 days -- the closest live proxy for
+    the model's seasonal-rainfall input; the UI tells the user to adjust.
+    """
+    key = city.lower()
+    with _weather_cache_lock:
+        hit = _weather_cache.get(key)
+        if hit and hit[0] > time.monotonic():
+            return dict(hit[1])
+    place = _geocode(city)
+    payload = None
+    for provider in (_weather_open_meteo, _weather_met_no):
+        try:
+            payload = provider(place["latitude"], place["longitude"])
+            break
+        except Exception:
+            continue
+    if payload is None:
+        try:
+            payload = _weather_openweathermap(city)
+        except Exception:
+            return None
+    payload.update({"city": place["city"], "country": place["country"],
+                    "region": place["region"], "demo": False,
+                    "note": (f"Live weather from {payload['source']} (no API key needed). "
+                             "Rainfall filled is the next-7-days forecast total, not "
+                             "seasonal rainfall — adjust it to your season before predicting.")})
+    with _weather_cache_lock:
+        _weather_cache[key] = (time.monotonic() + 600, payload)
+    return dict(payload)
 
 
 @app.route("/api/weather")
@@ -303,41 +467,19 @@ def weather():
     city, city_error = clean_city(request.args.get("city"))
     if city_error:
         return api_error("Invalid input", city_error, 400)
-
-    api_key = os.environ.get("OPENWEATHER_API_KEY", "").strip()
-    if not api_key:
-        resp = jsonify(city=city, source="demo", demo=True, **_DEMO_WEATHER)
-        # Short cache: weather changes slowly; demo payload is static.
-        resp.headers["Cache-Control"] = "public, max-age=60, s-maxage=300, stale-while-revalidate=600"
-        return resp
-
-    query = urllib.parse.urlencode(
-        {"q": city, "appid": api_key, "units": "metric"}
-    )
-    url = f"https://api.openweathermap.org/data/2.5/weather?{query}"
     try:
-        with urllib.request.urlopen(url, timeout=8) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        if exc.code == 404:
-            return api_error("City not found", f"City '{city}' not found.", 404)
-        return api_error("Weather service error", "Weather service error. Please enter values manually.", 502)
-    except (urllib.error.URLError, TimeoutError, ValueError):
-        return api_error("Weather service unreachable", "Weather service unreachable. Please enter values manually.", 502)
-
-    rain = data.get("rain") or {}
-    resp = jsonify(
-        city=data.get("name", city),
-        source="openweathermap",
-        demo=False,
-        temperature=data.get("main", {}).get("temp"),
-        humidity=data.get("main", {}).get("humidity"),
-        # OpenWeatherMap reports recent rain volume, not seasonal rainfall;
-        # the UI warns the user to adjust this before predicting.
-        rainfall=rain.get("1h", rain.get("3h", 0.0)),
-        description=(data.get("weather") or [{}])[0].get("description", ""),
-        note="Rainfall here is recent rain volume, not seasonal total — adjust before predicting.",
-    )
+        payload = _fetch_weather_city(city)
+    except LookupError:
+        return api_error("City not found", f"No place named '{city}' was found. Check the spelling, or enter values manually.", 404)
+    except Exception:
+        payload = None
+    if payload is None:
+        resp = jsonify(city=city, source="demo", demo=True,
+                       note="Demo sample: live weather providers are unreachable right now.",
+                       **_DEMO_WEATHER)
+        resp.headers["Cache-Control"] = "public, max-age=30, s-maxage=60, stale-while-revalidate=600"
+        return resp
+    resp = jsonify(payload)
     resp.headers["Cache-Control"] = "public, max-age=60, s-maxage=300, stale-while-revalidate=600"
     return resp
 

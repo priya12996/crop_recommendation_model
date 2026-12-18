@@ -1,5 +1,14 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
+// Fetch with a timeout so a slow provider never leaves the UI hanging.
+async function fetchJson(url, options = {}, timeoutMs = 15000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { ...options, signal: ctrl.signal });
+    return { ok: res.ok, data: await res.json() };
+  } finally { clearTimeout(timer); }
+}
 let hindi = false;
 
 $("langToggle").addEventListener("click", () => {
@@ -21,15 +30,14 @@ $("weatherBtn").addEventListener("click", async () => {
   btn.disabled = true;
   msg.textContent = hindi ? "मौसम ला रहे हैं…" : "Fetching weather…";
   try {
-    const res = await fetch("/api/weather?city=" + encodeURIComponent(city));
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || data.error || "Weather lookup failed.");
+    const { ok, data } = await fetchJson("/api/weather?city=" + encodeURIComponent(city));
+    if (!ok) throw new Error(data.detail || data.error || "Weather lookup failed.");
     if (data.temperature != null) $("temperature").value = data.temperature;
     if (data.humidity != null) $("humidity").value = data.humidity;
     if (data.rainfall != null) $("rainfall").value = data.rainfall;
     if (data.demo) {
       msg.className = "msg demo";
-      msg.textContent = (hindi ? "⚠️ डेमो डेटा (API key सेट नहीं है) — " : "⚠️ Demo data (no API key configured) — ")
+      msg.textContent = (hindi ? "⚠️ डेमो डेटा (लाइव मौसम सेवा उपलब्ध नहीं) — " : "⚠️ Demo data (live weather providers unreachable) — ")
         + data.city + ": " + data.temperature + "°C, " + data.humidity + "%, " + data.rainfall
         + "mm. " + (hindi ? "ये असली मौसम नहीं है; मान बदलकर देखें।" : "This is not live weather; edit the values as needed.");
     } else {
@@ -61,19 +69,27 @@ $("predictForm").addEventListener("submit", async (e) => {
     rainfall: $("rainfall").value,
   };
   try {
-    const res = await fetch("/api/predict", {
+    // Client-side range check mirrors the API, for instant feedback.
+    const ranges = { temperature: [-10, 60, "°C"], humidity: [0, 100, "%"], rainfall: [0, 1000, "mm"] };
+    for (const [field, [low, high, unit]] of Object.entries(ranges)) {
+      const value = Number(payload[field]);
+      if (payload[field] === "" || !Number.isFinite(value) || value < low || value > high) {
+        throw new Error((hindi ? "कृपया सही मान भरें: " : "Please enter a valid value: ")
+          + `${field} (${low}–${high} ${unit})`);
+      }
+    }
+    const { ok, data } = await fetchJson("/api/predict", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || data.error || "Prediction failed.");
+    if (!ok) throw new Error(data.detail || data.error || "Prediction failed.");
     if (!Array.isArray(data.predictions) || data.predictions.length === 0) {
       err.textContent = hindi ? "कोई सुझाव नहीं मिला — मान बदलकर फिर कोशिश करें।" : "No recommendation returned — adjust the values and try again.";
       $("results").classList.add("hidden");
       return;
     }
-    err.textContent = "";
+    err.textContent = (data.warnings || []).map((w) => "⚠️ " + w).join(" ");
     render(data.predictions);
   } catch (ex) {
     err.textContent = ex.message;
