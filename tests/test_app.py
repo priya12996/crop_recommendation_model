@@ -135,3 +135,39 @@ class CropAppTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CropFitTest(unittest.TestCase):
+    def setUp(self):
+        self.client = app.test_client()
+
+    def test_predict_includes_dataset_fit(self):
+        res = self.client.post(
+            "/api/predict",
+            json={"temperature": 20.9, "humidity": 82, "rainfall": 203},
+        )
+        self.assertEqual(res.status_code, 200)
+        top = res.get_json()["predictions"][0]
+        self.assertEqual(top["crop"], "rice")
+        fit = top["fit"]
+        self.assertEqual(set(fit), {"temperature", "humidity", "rainfall"})
+        for feature, f in fit.items():
+            self.assertLessEqual(f["typical_low"], f["median"])
+            self.assertLessEqual(f["median"], f["typical_high"])
+            self.assertIn(f["status"], ("within", "below", "above"))
+        # Rice-like inputs sit inside rice's typical rainfall band.
+        self.assertEqual(fit["rainfall"]["status"], "within")
+        self.assertEqual(fit["rainfall"]["value"], 203)
+
+    def test_fit_flags_out_of_range_condition(self):
+        res = self.client.post(
+            "/api/predict",
+            json={"temperature": 20.9, "humidity": 82, "rainfall": 20},
+        )
+        preds = res.get_json()["predictions"]
+        # Whatever wins, its rainfall fit must honestly flag 20mm if the
+        # crop's typical band starts above it.
+        for p in preds:
+            f = p["fit"]["rainfall"]
+            if f["typical_low"] > 20:
+                self.assertEqual(f["status"], "below")

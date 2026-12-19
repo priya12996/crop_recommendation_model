@@ -102,11 +102,26 @@ function render(predictions) {
   $("results").classList.remove("hidden");
   $("cropCards").innerHTML = predictions.map((p, i) => {
     const pct = Math.round(p.confidence * 1000) / 10;
+    const fitLabels = hindi
+      ? { temperature: "तापमान", humidity: "नमी", rainfall: "वर्षा",
+          within: "सामान्य सीमा में", below: "सामान्य से कम", above: "सामान्य से ज़्यादा",
+          typical: "इस फ़सल की सामान्य सीमा (डेटा)" }
+      : { temperature: "Temperature", humidity: "Humidity", rainfall: "Rainfall",
+          within: "within typical range", below: "below typical range",
+          above: "above typical range",
+          typical: "typical range for this crop in the training data" };
+    const fitRows = p.fit ? Object.entries(p.fit).map(([feature, f]) => {
+      const icon = f.status === "within" ? "✅" : "⚠️";
+      return `<div class="fit-row">${icon} ${esc(fitLabels[feature] || feature)}: ` +
+        `<strong>${esc(f.value)}${esc(f.unit)}</strong> — ${esc(fitLabels[f.status] || f.status)} ` +
+        `(${esc(f.typical_low)}–${esc(f.typical_high)}${esc(f.unit)})</div>`;
+    }).join("") : "";
     return `<article class="crop-card${i === 0 ? " top" : ""}">
       <div class="rank">#${i + 1}${i === 0 ? " · " + (hindi ? "सबसे उपयुक्त" : "best match") : ""}</div>
       <div class="name">${esc(p.crop)}</div>
       <div class="bar"><div style="width:${pct}%"></div></div>
       <div class="conf">${pct}% ${hindi ? "विश्वास" : "confidence"}</div>
+      ${fitRows ? `<div class="fit" aria-label="${esc(fitLabels.typical)}">${fitRows}</div>` : ""}
     </article>`;
   }).join("");
 

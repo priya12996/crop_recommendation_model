@@ -3,7 +3,10 @@
 **Live demo:** 🟢 [crop-recommendation-model.vercel.app](https://crop-recommendation-model.vercel.app)
 
 A RandomForest model that recommends the **top-3 crops** for given
-temperature, humidity and rainfall, with confidence scores and practical
+temperature, humidity and rainfall, with confidence scores, a per-crop
+"how your conditions compare" fit check (your values vs each crop's typical
+10th–90th percentile range in the training data — descriptive statistics of
+`data/crops.csv`, not agronomy advice), and practical
 guidance cards (fertilizer, pest management, crop rotation, soil & season)
 for the top recommendation. English/Hindi UI toggle, mobile-friendly.
 
@@ -57,7 +60,7 @@ Desktop/                Original code, kept for reference (not deployed)
 |---|---|
 | `GET /` | Web UI |
 | `GET /api/health` | Status, model config, rows/classes, weather mode (`live-no-key`) |
-| `POST /api/predict` | Body `{"temperature": 20.9, "humidity": 82, "rainfall": 203}` → top-3 crops with confidence + guidance info. Validated inputs, friendly 400 errors |
+| `POST /api/predict` | Body `{"temperature": 20.9, "humidity": 82, "rainfall": 203}` → top-3 crops with confidence, guidance info and a `fit` comparison (value vs typical range + within/below/above per feature). Validated inputs, friendly 400 errors |
 | `GET /api/weather?city=Bijnor` | LIVE current weather, no API key needed (Open-Meteo primary, MET Norway fallback; cached 10 min/city). Labelled demo sample only if every provider is unreachable |
 
 Note: the rainfall filled by the weather button is the **next-7-days

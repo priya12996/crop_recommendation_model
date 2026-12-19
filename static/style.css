@@ -33,3 +33,7 @@ button.primary:hover { background:var(--green-dark); }
 .info-card p { margin:0; font-size:.92rem; line-height:1.45; }
 .disclaimer { font-size:.82rem; color:var(--muted); line-height:1.5; margin:0; }
 @media (max-width:560px) { h1{font-size:1.3rem} .row button{flex:1} }
+
+.fit { margin-top:.6rem; border-top:1px dashed var(--border); padding-top:.5rem; }
+.fit-row { font-size:.82rem; color:var(--muted); line-height:1.5; }
+.fit-row strong { color:var(--green-dark); }

@@ -171,6 +171,41 @@ def _load_dataset():
     return xs, ys
 
 
+def _percentile(sorted_values, q):
+    """Linear-interpolation percentile (q in 0..1) of a sorted list."""
+    if not sorted_values:
+        return None
+    pos = q * (len(sorted_values) - 1)
+    lo = int(pos)
+    hi = min(lo + 1, len(sorted_values) - 1)
+    return sorted_values[lo] + (sorted_values[hi] - sorted_values[lo]) * (pos - lo)
+
+
+def _crop_stats(xs, ys):
+    """Per-crop typical ranges from the training data itself.
+
+    For each crop/feature: median and the 10th-90th percentile band of the
+    rows labelled with that crop. This is what powers the honest
+    "why this crop / how do my conditions compare" explanation -- it is
+    descriptive statistics of data/crops.csv, not agronomy advice.
+    """
+    by_crop = defaultdict(list)
+    for row, label in zip(xs, ys):
+        by_crop[label].append(row)
+    stats = {}
+    for crop, rows in by_crop.items():
+        stats[crop] = {}
+        for i, feature in enumerate(FEATURES):
+            values = sorted(row[i] for row in rows)
+            stats[crop][feature] = {
+                "median": round(_percentile(values, 0.5), 1),
+                "typical_low": round(_percentile(values, 0.10), 1),
+                "typical_high": round(_percentile(values, 0.90), 1),
+                "samples": len(values),
+            }
+    return stats
+
+
 def get_model():
     """Return the trained model, training it on first use (once per process)."""
     global _model
@@ -198,6 +233,7 @@ def get_model():
                         f: (min(row[i] for row in xs), max(row[i] for row in xs))
                         for i, f in enumerate(FEATURES)
                     },
+                    crop_stats=_crop_stats(xs, ys),
                 )
                 _model = clf
     return _model
@@ -208,13 +244,37 @@ def predict_top3(temperature, humidity, rainfall):
     model = get_model()
     proba = model.predict_proba([[temperature, humidity, rainfall]])[0]
     ranked = sorted(zip(model.classes_, proba), key=lambda p: p[1], reverse=True)[:3]
+    inputs = dict(zip(FEATURES, (temperature, humidity, rainfall)))
+    crop_stats = _model_meta.get("crop_stats") or {}
     results = []
     for crop, confidence in ranked:
+        crop = str(crop)
+        fit = {}
+        for feature in FEATURES:
+            stat = (crop_stats.get(crop) or {}).get(feature)
+            if not stat:
+                continue
+            value = inputs[feature]
+            status = (
+                "within" if stat["typical_low"] <= value <= stat["typical_high"]
+                else "below" if value < stat["typical_low"] else "above"
+            )
+            fit[feature] = {
+                "value": value,
+                "unit": RANGES[feature][2],
+                "typical_low": stat["typical_low"],
+                "typical_high": stat["typical_high"],
+                "median": stat["median"],
+                "status": status,
+            }
         results.append(
             {
-                "crop": str(crop),
+                "crop": crop,
                 "confidence": round(float(confidence), 4),
-                "info": _CROP_INFO.get(str(crop), {}),
+                "info": _CROP_INFO.get(crop, {}),
+                # How the entered conditions compare with this crop's
+                # typical range in the training data (10th-90th pct).
+                "fit": fit,
             }
         )
     return results
